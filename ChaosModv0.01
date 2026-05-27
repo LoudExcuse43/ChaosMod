@@ -1,0 +1,264 @@
+(function (Scratch) {
+'use strict';
+
+if (!Scratch.extensions.unsandboxed) {
+throw new Error('ChaosMod must run unsandboxed.');
+}
+
+const vm = Scratch.vm;
+const runtime = vm.runtime;
+
+class ChaosMod {
+constructor() {
+this.fishApiKey = '';
+this.voiceId = '';
+this.lastAudio = null;
+}
+
+getInfo() {
+return {
+id: 'chaosmod',
+name: 'ChaosMod',
+color1: '#7b00ff',
+color2: '#ff0077',
+color3: '#00e5ff',
+blocks: [
+{
+opcode: 'setFishKey',
+blockType: Scratch.BlockType.COMMAND,
+text: 'set Fish.audio API key to [KEY]',
+arguments: {
+KEY: {
+type: Scratch.ArgumentType.STRING,
+defaultValue: 'ask Jacob first'
+}
+}
+},
+{
+opcode: 'setVoice',
+blockType: Scratch.BlockType.COMMAND,
+text: 'set Fish voice id to [VOICE]',
+arguments: {
+VOICE: {
+type: Scratch.ArgumentType.STRING,
+defaultValue: 'voice_id_here'
+}
+}
+},
+{
+opcode: 'speak',
+blockType: Scratch.BlockType.COMMAND,
+text: 'Fish speak [TEXT]',
+arguments: {
+TEXT: {
+type: Scratch.ArgumentType.STRING,
+defaultValue: 'ChaosMod is alive!'
+}
+}
+},
+{
+opcode: 'stopSpeech',
+blockType: Scratch.BlockType.COMMAND,
+text: 'stop Fish speech'
+},
+'---',
+{
+opcode: 'shakeSprite',
+blockType: Scratch.BlockType.COMMAND,
+text: 'shake sprite power [POWER] times [TIMES]',
+arguments: {
+POWER: {
+type: Scratch.ArgumentType.NUMBER,
+defaultValue: 10
+},
+TIMES: {
+type: Scratch.ArgumentType.NUMBER,
+defaultValue: 10
+}
+}
+},
+{
+opcode: 'glitchSprite',
+blockType: Scratch.BlockType.COMMAND,
+text: 'glitch sprite for [SECONDS] seconds',
+arguments: {
+SECONDS: {
+type: Scratch.ArgumentType.NUMBER,
+defaultValue: 1
+}
+}
+},
+{
+opcode: 'fps',
+blockType: Scratch.BlockType.REPORTER,
+text: 'Chaos FPS'
+},
+{
+opcode: 'lagLevel',
+blockType: Scratch.BlockType.REPORTER,
+text: 'lag level'
+},
+{
+opcode: 'chaosRandom',
+blockType: Scratch.BlockType.REPORTER,
+text: 'chaos random from [A] to [B]',
+arguments: {
+A: {
+type: Scratch.ArgumentType.NUMBER,
+defaultValue: 1
+},
+B: {
+type: Scratch.ArgumentType.NUMBER,
+defaultValue: 100
+}
+}
+}
+]
+};
+}
+
+setFishKey(args) {
+this.fishApiKey = args.KEY;
+}
+
+setVoice(args) {
+this.voiceId = args.VOICE;
+}
+
+async speak(args) {
+const text = String(args.TEXT).slice(0, 500);
+
+if (!this.fishApiKey || this.fishApiKey === 'ask Jacob first') {
+alert('ChaosMod Fish TTS needs a Fish.audio API key. Ask Jacob before using one.');
+return;
+}
+
+if (!this.voiceId || this.voiceId === 'voice_id_here') {
+alert('Set a Fish.audio voice id first.');
+return;
+}
+
+try {
+const response = await fetch('https://api.fish.audio/v1/tts', {
+method: 'POST',
+headers: {
+'Authorization': 'Bearer ' + this.fishApiKey,
+'Content-Type': 'application/json'
+},
+body: JSON.stringify({
+text: text,
+reference_id: this.voiceId,
+format: 'mp3'
+})
+});
+
+if (!response.ok) {
+throw new Error('Fish.audio request failed');
+}
+
+const blob = await response.blob();
+const url = URL.createObjectURL(blob);
+
+if (this.lastAudio) {
+this.lastAudio.pause();
+}
+
+this.lastAudio = new Audio(url);
+await this.lastAudio.play();
+} catch (err) {
+console.error(err);
+alert('Fish TTS failed. Check your API key, voice id, or internet.');
+}
+}
+
+stopSpeech() {
+if (this.lastAudio) {
+this.lastAudio.pause();
+this.lastAudio.currentTime = 0;
+}
+}
+
+shakeSprite(args, util) {
+const target = util.target;
+const power = Number(args.POWER);
+const times = Number(args.TIMES);
+
+const originalX = target.x;
+const originalY = target.y;
+
+let count = 0;
+
+const shake = () => {
+if (count >= times) {
+target.setXY(originalX, originalY);
+return;
+}
+
+const dx = (Math.random() * 2 - 1) * power;
+const dy = (Math.random() * 2 - 1) * power;
+
+target.setXY(originalX + dx, originalY + dy);
+
+count++;
+setTimeout(shake, 30);
+};
+
+shake();
+}
+
+glitchSprite(args, util) {
+const target = util.target;
+const seconds = Number(args.SECONDS);
+
+const oldEffects = Object.assign({}, target.effects);
+const endTime = Date.now() + seconds * 1000;
+
+const glitch = () => {
+if (Date.now() >= endTime) {
+for (const effect in oldEffects) {
+target.setEffect(effect, oldEffects[effect]);
+}
+return;
+}
+
+target.setEffect('color', Math.random() * 200);
+target.setEffect('fisheye', Math.random() * 100 - 50);
+target.setEffect('whirl', Math.random() * 100 - 50);
+target.setEffect('pixelate', Math.random() * 20);
+
+setTimeout(glitch, 60);
+};
+
+glitch();
+}
+
+fps() {
+if (runtime.frameLoop && runtime.frameLoop.framerate) {
+return Math.round(runtime.frameLoop.framerate);
+}
+
+return 30;
+}
+
+lagLevel() {
+const fps = this.fps();
+
+if (fps >= 55) return 'tiny';
+if (fps >= 40) return 'medium';
+if (fps >= 25) return 'spicy';
+return 'CHAOS';
+}
+
+chaosRandom(args) {
+const a = Number(args.A);
+const b = Number(args.B);
+
+const min = Math.min(a, b);
+const max = Math.max(a, b);
+
+return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+}
+
+Scratch.extensions.register(new ChaosMod());
+})(Scratch);
